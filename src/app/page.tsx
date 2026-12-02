@@ -143,7 +143,7 @@ function HomeContent() {
           src="/workflows/skyline-bg.webp"
           alt=""
           fill
-          priority
+          preload
           sizes="100vw"
           className="object-cover object-bottom opacity-[0.12] dark:opacity-[0.10] dark:invert dark:hue-rotate-180"
         />
