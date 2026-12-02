@@ -27,7 +27,7 @@ import { iconForDomain } from "@/lib/domain-icons";
 import type { WorkflowDTO, WorkflowVariable } from "@/lib/workflow-types";
 import { apiListWorkflows } from "@/lib/workflow-client";
 import { apiCreateReport } from "@/lib/report-client";
-import { getExample } from "@/lib/example-reports/registry";
+import { getExampleSummary } from "@/lib/example-reports/summaries";
 import { ExampleReportDrawer } from "./example-report-drawer";
 import { ErrorNote } from "./error-note";
 import { AuthModal } from "@/components/auth/auth-modal";
@@ -183,7 +183,7 @@ export function WorkflowBrowser({
     }
   }, [pendingSlug, workflows]);
 
-  const example = domain !== "all" ? getExample(domain) : null;
+  const example = domain !== "all" ? getExampleSummary(domain) : null;
 
   return (
     <div>

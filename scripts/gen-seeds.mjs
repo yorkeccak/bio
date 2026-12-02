@@ -93,6 +93,22 @@ function write(seed, status) {
   console.log(`  ✓ wrote ${seed.domainId}.json (${(status.output||'').length} chars, ${Array.isArray(status.sources)?status.sources.length:0} sources, pdf:${status.pdf_url?'yes':'no'})`);
 }
 
+// Card metadata without the report bodies (see src/lib/example-reports/summaries.ts).
+function writeSummaries() {
+  const summaries = SEEDS.map((s) => path.join(OUT_DIR, `${s.domainId}.json`))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => JSON.parse(fs.readFileSync(file, "utf8")))
+    .map((e) => ({
+      domainId: e.domainId,
+      title: e.title,
+      subject: e.subject,
+      sources_count: e.sources_count,
+      ready: typeof e.output === "string" && e.output.length > 0,
+    }));
+  fs.writeFileSync(path.join(OUT_DIR, "summaries.json"), JSON.stringify(summaries, null, 2) + "\n");
+  console.log(`  ✓ wrote summaries.json (${summaries.length} examples)`);
+}
+
 // 1. Create all tasks (markdown + pdf, charts on — what the run panel sends).
 for (const s of SEEDS) {
   try {
@@ -125,6 +141,8 @@ while (SEEDS.some((s) => s.taskId && !s.done && !s.failed) && Date.now() - start
   }
   if (SEEDS.some((s) => s.taskId && !s.done && !s.failed)) await new Promise((r) => setTimeout(r, 12000));
 }
+
+writeSummaries();
 
 // 3. Make the finished runs public on Valyu.
 for (const s of SEEDS.filter((s) => s.done)) {
