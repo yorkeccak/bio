@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Maximize2 } from "lucide-react";
 import { SlideOver } from "@/components/research/slide-over";
-import { ExampleReportView } from "@/components/research/example-report-view";
+import { LazyExampleReportView } from "@/components/research/lazy-report-views";
 
 /** Right slide-in panel for a seeded example report. */
 export function ExampleReportDrawer({
@@ -30,7 +30,7 @@ export function ExampleReportDrawer({
         ) : null
       }
     >
-      {domainId && <ExampleReportView domainId={domainId} onRun={onRun} />}
+      {domainId && <LazyExampleReportView domainId={domainId} onRun={onRun} />}
     </SlideOver>
   );
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Maximize2 } from "lucide-react";
 import { SlideOver } from "./slide-over";
-import { ReportView } from "./report-view";
+import { LazyReportView } from "./lazy-report-views";
 
 /** Right slide-in panel for reading a report without leaving the workspace. */
 export function ReportDrawer({
@@ -28,7 +28,7 @@ export function ReportDrawer({
         ) : null
       }
     >
-      {reportId && <ReportView reportId={reportId} />}
+      {reportId && <LazyReportView reportId={reportId} />}
     </SlideOver>
   );
 }

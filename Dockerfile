@@ -1,4 +1,4 @@
-FROM node:20-slim
+FROM node:24-slim
 
 # Install Chromium and dependencies for Puppeteer
 RUN apt-get update && apt-get install -y \
@@ -24,24 +24,27 @@ RUN apt-get update && apt-get install -y \
 # Set Chromium path for Puppeteer
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
-# Don't download Chromium during npm install (we installed it above)
+# Don't download Chromium during install (we installed it above)
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+
+# The repo's lockfile is pnpm-lock.yaml
+RUN npm install -g pnpm@10.33.0
 
 WORKDIR /app
 
 # Copy package files
-COPY package*.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # Install dependencies
-RUN npm ci
+RUN pnpm install --frozen-lockfile
 
 # Copy application code
 COPY . .
 
 # Build Next.js application
-RUN npm run build
+RUN pnpm build
 
 EXPOSE 3000
 
 # Start the application
-CMD ["npm", "start"]
+CMD ["pnpm", "start"]

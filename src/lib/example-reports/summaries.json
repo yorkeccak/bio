@@ -1,0 +1,30 @@
+[
+  {
+    "domainId": "pipeline",
+    "title": "CAR-T for Lupus - Competitive Landscape",
+    "subject": "CD19 CAR-T in systemic lupus erythematosus",
+    "sources_count": 141,
+    "ready": true
+  },
+  {
+    "domainId": "clinical",
+    "title": "Alzheimer's Disease - Clinical Trial Tracker",
+    "subject": "Alzheimer's disease",
+    "sources_count": 56,
+    "ready": true
+  },
+  {
+    "domainId": "regulatory",
+    "title": "Hemophilia B Gene Therapy - Reimbursement & Payer Landscape",
+    "subject": "Gene therapy for hemophilia B",
+    "sources_count": 62,
+    "ready": true
+  },
+  {
+    "domainId": "bd",
+    "title": "Immunology M&A Screen - Large-Cap Pharma Facing LOE",
+    "subject": "Large-cap pharma with a 2028-2030 immunology LOE cliff",
+    "sources_count": 115,
+    "ready": true
+  }
+]

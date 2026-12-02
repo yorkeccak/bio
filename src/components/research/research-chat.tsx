@@ -28,7 +28,7 @@ import {
 } from "@/lib/report-client";
 import type { DeliverableType, DeliverableItem } from "@/lib/report-client";
 import { requestNotifyPermission } from "@/components/research/report-notify";
-import { ReportView } from "@/components/research/report-view";
+import { LazyReportView } from "@/components/research/lazy-report-views";
 import { ErrorNote } from "@/components/research/error-note";
 import { HomeWorkflows } from "@/components/home-workflows";
 import { AuthModal } from "@/components/auth/auth-modal";
@@ -737,7 +737,7 @@ function ResearchRun({ reportId, onNew }: { reportId: string; onNew: () => void 
         </div>
       )}
 
-      <ReportView reportId={reportId} />
+      <LazyReportView reportId={reportId} />
 
       <AuthModal open={showAuthModal} onClose={() => setShowAuthModal(false)} />
     </motion.div>

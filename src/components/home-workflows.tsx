@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { DOMAINS, LIFE_SCIENCES_LENSES } from "@/lib/domains";
-import { getExample, isExampleReady } from "@/lib/example-reports/registry";
+import { getExampleSummary, type ExampleSummary } from "@/lib/example-reports/summaries";
 import { ExampleReportDrawer } from "@/components/research/example-report-drawer";
 
 /** One glyph per lens — matches the reports browser, stays monochrome. */
@@ -39,7 +39,9 @@ export function HomeWorkflows() {
   const router = useRouter();
   const [openExampleDomain, setOpenExampleDomain] = useState<string | null>(null);
 
-  const examples = LIFE_SCIENCES_LENSES.map((v) => getExample(v)).filter(isExampleReady);
+  const examples = LIFE_SCIENCES_LENSES.map((v) => getExampleSummary(v)).filter(
+    (e): e is ExampleSummary => !!e?.ready,
+  );
   if (examples.length === 0) return null;
 
   return (
