@@ -31,8 +31,7 @@ const sanitize = (s: string) =>
 
 /**
  * POST /api/reports/[reportId]/pdf - branded PDF of a completed report.
- * Reuses the shared pdf template/puppeteer pipeline, but reports are plain
- * markdown + tables (no charts/CSVs), so all the chart machinery is skipped.
+ * Reports are plain markdown + tables, rendered through the shared template.
  */
 export async function POST(
   req: Request,
@@ -65,7 +64,6 @@ export async function POST(
     const html = buildPdfHtmlTemplate({
       title: report.title || "Research Report",
       content,
-      citations: [],
       logoDataUrl,
     });
 
