@@ -11,9 +11,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const vertical = searchParams.get("vertical") || LIFE_SCIENCES_VERTICAL;
   const valyuAccessToken =
-    searchParams.get("valyuAccessToken") ||
-    request.headers.get("x-valyu-access-token") ||
-    undefined;
+    request.headers.get("x-valyu-access-token") || undefined;
 
   try {
     const workflows = await listWorkflows({ vertical, valyuAccessToken });
