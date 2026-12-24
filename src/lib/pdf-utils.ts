@@ -4,28 +4,8 @@
  *
  * This module provides comprehensive PDF generation capabilities including:
  * - Markdown to HTML conversion with GFM support
- * - Chart embedding (SVG → PNG via Puppeteer)
- * - Citation management with clickable references
  * - Professional styling and layout
  */
-
-import { Citation, CitationMap } from './citation-utils';
-
-/**
- * Format processing time in milliseconds to human-readable format
- */
-function formatProcessingTime(ms: number): string {
-  if (ms < 1000) {
-    return `${ms}ms`;
-  } else if (ms < 60000) {
-    const seconds = (ms / 1000).toFixed(1);
-    return `${seconds}s`;
-  } else {
-    const minutes = Math.floor(ms / 60000);
-    const seconds = Math.floor((ms % 60000) / 1000);
-    return `${minutes}m ${seconds}s`;
-  }
-}
 
 /**
  * Convert markdown to HTML with support for:
@@ -239,51 +219,6 @@ const PLAIN_TAGS =
  */
 function escapeReportTags(markdown: string): string {
   return markdown.replace(new RegExp(`<(?!/?(?:${PLAIN_TAGS})\\s*/?>)`, 'gi'), ESCAPED_LT);
-}
-
-/**
- * Generate references section HTML from citations
- */
-export function generateReferencesSection(citations: Citation[]): string {
-  if (citations.length === 0) return '';
-
-  let html = `
-    <div class="references-section">
-      <h2 id="references">References</h2>
-      <ol class="references-list">
-  `;
-
-  citations.forEach(citation => {
-    html += `
-      <li id="ref-${citation.number}" class="reference-item">
-        <div class="reference-number">[${citation.number}]</div>
-        <div class="reference-content">
-          <div class="reference-title">${escapeHtml(citation.title)}</div>
-          ${citation.source ? `<div class="reference-source">${escapeHtml(citation.source)}</div>` : ''}
-          ${citation.authors && citation.authors.length > 0 ? `<div class="reference-authors">${escapeHtml(citation.authors.join(', '))}</div>` : ''}
-          ${citation.date ? `<div class="reference-date">${escapeHtml(citation.date)}</div>` : ''}
-          ${citation.url ? `
-            <div class="reference-url">
-              <a href="${escapeHtml(citation.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(citation.url)}</a>
-            </div>
-          ` : ''}
-          ${citation.quote ? `
-            <div class="reference-quote">"${escapeHtml(citation.quote)}"</div>
-          ` : ''}
-          ${citation.doi ? `
-            <div class="reference-doi">DOI: ${escapeHtml(citation.doi)}</div>
-          ` : ''}
-        </div>
-      </li>
-    `;
-  });
-
-  html += `
-      </ol>
-    </div>
-  `;
-
-  return html;
 }
 
 /**
@@ -529,143 +464,8 @@ export function getFullPdfCss(): string {
     }
 
     /* ====================================
-       REFERENCES SECTION
+       IMAGES
        ==================================== */
-    .references-section {
-      margin-top: 40px;
-      padding-top: 20px;
-      border-top: 2px solid #e5e7eb;
-      page-break-before: always;
-    }
-
-    .references-section h2 {
-      font-size: 16pt;
-      font-weight: 700;
-      margin-bottom: 20px;
-      color: #111827;
-    }
-
-    .references-list {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-    }
-
-    .reference-item {
-      display: flex;
-      margin-bottom: 16px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid #f3f4f6;
-      page-break-inside: avoid;
-    }
-
-    .reference-number {
-      flex-shrink: 0;
-      width: 40px;
-      font-weight: 600;
-      color: #6b7280;
-    }
-
-    .reference-content {
-      flex: 1;
-    }
-
-    .reference-title {
-      font-weight: 600;
-      color: #111827;
-      margin-bottom: 4px;
-    }
-
-    .reference-source {
-      font-style: italic;
-      color: #6b7280;
-      font-size: 9pt;
-      margin-bottom: 2px;
-    }
-
-    .reference-authors {
-      color: #4b5563;
-      font-size: 9pt;
-      margin-bottom: 2px;
-    }
-
-    .reference-date {
-      color: #9ca3af;
-      font-size: 8.5pt;
-      margin-bottom: 4px;
-    }
-
-    .reference-url {
-      margin-top: 4px;
-    }
-
-    .reference-url a {
-      color: #2563eb;
-      font-size: 8.5pt;
-      word-break: break-all;
-      text-decoration: underline;
-    }
-
-    .reference-quote {
-      margin-top: 8px;
-      padding: 8px 12px;
-      background-color: #f9fafb;
-      border-left: 3px solid #d1d5db;
-      font-style: italic;
-      color: #4b5563;
-      font-size: 9pt;
-    }
-
-    .reference-doi {
-      margin-top: 4px;
-      font-size: 8.5pt;
-      color: #6b7280;
-      font-family: 'Courier New', monospace;
-    }
-
-    /* ====================================
-       CHARTS & IMAGES
-       ==================================== */
-    .chart-container {
-      margin: 24px 0;
-      page-break-inside: avoid;
-      text-align: center;
-    }
-
-    .chart-container img {
-      max-width: 100%;
-      height: auto;
-      display: block;
-      margin: 0 auto;
-      border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    }
-
-    .chart-placeholder {
-      margin: 24px 0;
-      padding: 32px;
-      background: #f9fafb;
-      border: 2px dashed #d1d5db;
-      border-radius: 8px;
-      text-align: center;
-      page-break-inside: avoid;
-    }
-
-    .chart-placeholder-icon {
-      font-size: 48px;
-      margin-bottom: 12px;
-    }
-
-    .chart-placeholder-text {
-      color: #374151;
-      font-size: 12pt;
-    }
-
-    .chart-placeholder-text strong {
-      color: #111827;
-      font-size: 13pt;
-    }
-
     img {
       max-width: 100%;
       height: auto;
@@ -722,57 +522,15 @@ export function getFullPdfCss(): string {
 export function buildPdfHtmlTemplate(options: {
   title: string;
   content: string;
-  citations: Citation[];
   logoDataUrl: string;
-  chartImages?: Map<string, string>;
-  csvMarkdown?: Map<string, string>;
-  processingTimeMs?: number;
 }): string {
-  const { title, content, citations, logoDataUrl, chartImages = new Map(), csvMarkdown = new Map(), processingTimeMs } = options;
-
-  // Replace chart placeholders with base64 images or placeholders
-  let processedContent = escapeReportTags(content);
-
-  // First, replace CSV placeholders with markdown tables
-  for (const [csvId, markdownTable] of csvMarkdown.entries()) {
-    const placeholder = `__CSV_${csvId}__`;
-    processedContent = processedContent.replace(new RegExp(placeholder, 'g'), escapeReportTags(markdownTable));
-  }
-
-  // Then replace any chart placeholders that have images
-  for (const [chartId, base64Image] of chartImages.entries()) {
-    const placeholder = `__CHART_${chartId}__`;
-    if (base64Image) {
-      const imgTag = `
-        <div class="chart-container">
-          <img src="data:image/png;base64,${base64Image}" alt="Chart" />
-        </div>
-      `;
-      processedContent = processedContent.replace(new RegExp(placeholder, 'g'), imgTag);
-    }
-  }
-
-  // Replace any remaining chart placeholders (that don't have images) with a note
-  processedContent = processedContent.replace(/__CHART_([^_]+)__/g, (match, chartId) => {
-    return `
-      <div class="chart-placeholder">
-        <div class="chart-placeholder-icon">📊</div>
-        <div class="chart-placeholder-text">
-          <strong>Interactive Chart Available Online</strong><br/>
-          <span style="font-size: 11pt; color: #6b7280;">View this chart in the web version of this report</span>
-        </div>
-      </div>
-    `;
-  });
+  const { title, content, logoDataUrl } = options;
 
   // Convert tables first (before general markdown conversion)
-  processedContent = convertMarkdownTables(processedContent);
+  const withTables = convertMarkdownTables(escapeReportTags(content));
 
   // Convert markdown to HTML
-  const htmlContent = convertMarkdownToHtml(processedContent).replaceAll(ESCAPED_LT, '&lt;');
-
-  // Generate references
-  const referencesHtml = citations.length > 0 ? generateReferencesSection(citations) : '';
+  const htmlContent = convertMarkdownToHtml(withTables).replaceAll(ESCAPED_LT, '&lt;');
 
   // Get current date
   const date = new Date().toLocaleDateString('en-US', {
@@ -780,11 +538,6 @@ export function buildPdfHtmlTemplate(options: {
     month: 'long',
     day: 'numeric',
   });
-
-  // Format processing time
-  const processingTimeDisplay = processingTimeMs
-    ? formatProcessingTime(processingTimeMs)
-    : null;
 
   return `
     <!DOCTYPE html>
@@ -795,13 +548,6 @@ export function buildPdfHtmlTemplate(options: {
       <title>${escapeHtml(title)}</title>
       <style>
         ${getFullPdfCss()}
-        .processing-time {
-          font-size: 10pt;
-          color: #6b7280;
-          text-align: right;
-          margin-top: 8px;
-          font-style: italic;
-        }
       </style>
     </head>
     <body>
@@ -814,16 +560,12 @@ export function buildPdfHtmlTemplate(options: {
       <!-- Report Header -->
       <div class="report-header">
         <h1 class="report-title">${escapeHtml(title)}</h1>
-        ${processingTimeDisplay ? `<div class="processing-time">Total session time: ${processingTimeDisplay}</div>` : ''}
       </div>
 
       <!-- Report Content -->
       <div class="report-content">
         ${htmlContent}
       </div>
-
-      <!-- References -->
-      ${referencesHtml}
     </body>
     </html>
   `;
