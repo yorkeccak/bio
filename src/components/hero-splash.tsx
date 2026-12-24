@@ -1,23 +1,31 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
+import { SPLASH_CLASS, SPLASH_STORAGE_KEY } from "@/lib/first-paint";
 
-const STORAGE_KEY = "valyu.hero.seen.v1";
 const AUTO_DISMISS_MS = 2400;
+const MIN_REMAINING_MS = 400;
+const EXIT_MS = 800;
+
+/** How long the intro has already been on screen when React takes over. */
+function msSinceFirstPaint() {
+  const paint = performance.getEntriesByName("first-contentful-paint")[0];
+  return paint ? performance.now() - paint.startTime : 0;
+}
 
 /**
  * First-land intro. A restrained line-art research campus on the app's own
  * background with the wordmark in the homepage title's typography, fading and
  * blending straight into the app. Shows once per browser (localStorage),
  * respects reduced motion.
+ *
+ * It is part of the server HTML and hidden by default. The script in
+ * lib/first-paint reveals it before the first paint, so it neither waits for
+ * JavaScript nor covers a page that is already visible.
  */
 export function HeroSplash() {
-  // Render nothing until mounted to avoid SSR/window access mismatches.
-  const [mounted, setMounted] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [phase, setPhase] = useState<"shown" | "leaving" | "gone">("shown");
   const dismissedRef = useRef(false);
 
   // Persist the seen flag and trigger the exit animation. Idempotent.
@@ -25,129 +33,80 @@ export function HeroSplash() {
     if (dismissedRef.current) return;
     dismissedRef.current = true;
     try {
-      window.localStorage.setItem(STORAGE_KEY, "1");
+      window.localStorage.setItem(SPLASH_STORAGE_KEY, "1");
     } catch {
       // localStorage may be unavailable (private mode, blocked); ignore.
     }
-    setVisible(false);
+    setPhase("leaving");
   }, []);
 
-  // Decide on mount whether the splash should show at all.
+  // Auto-dismiss timer and global dismiss listeners, active only while shown.
   useEffect(() => {
-    setMounted(true);
-
-    let seen = false;
-    try {
-      seen = window.localStorage.getItem(STORAGE_KEY) === "1";
-    } catch {
-      seen = false;
+    if (phase !== "shown") return;
+    if (!document.documentElement.classList.contains(SPLASH_CLASS)) {
+      setPhase("gone");
+      return;
     }
-    if (seen) return;
 
-    const prefersReduced =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setReducedMotion(prefersReduced);
-    setVisible(true);
-  }, []);
-
-  // Auto-dismiss timer and global dismiss listeners, active only while visible.
-  useEffect(() => {
-    if (!visible) return;
-
-    const timer = window.setTimeout(dismiss, AUTO_DISMISS_MS);
-    const onKey = () => dismiss();
-    const onPointer = () => dismiss();
-    const onScroll = () => dismiss();
-
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onPointer);
-    window.addEventListener("wheel", onScroll, { passive: true });
-    window.addEventListener("touchmove", onScroll, { passive: true });
+    const timer = window.setTimeout(
+      dismiss,
+      Math.max(MIN_REMAINING_MS, AUTO_DISMISS_MS - msSinceFirstPaint()),
+    );
+    window.addEventListener("keydown", dismiss);
+    window.addEventListener("pointerdown", dismiss);
+    window.addEventListener("wheel", dismiss, { passive: true });
+    window.addEventListener("touchmove", dismiss, { passive: true });
 
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onPointer);
-      window.removeEventListener("wheel", onScroll);
-      window.removeEventListener("touchmove", onScroll);
+      window.removeEventListener("keydown", dismiss);
+      window.removeEventListener("pointerdown", dismiss);
+      window.removeEventListener("wheel", dismiss);
+      window.removeEventListener("touchmove", dismiss);
     };
-  }, [visible, dismiss]);
+  }, [phase, dismiss]);
 
-  if (!mounted) return null;
+  useEffect(() => {
+    if (phase !== "leaving") return;
+    const timer = window.setTimeout(() => {
+      document.documentElement.classList.remove(SPLASH_CLASS);
+      setPhase("gone");
+    }, EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
+  if (phase === "gone") return null;
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          key="hero-splash"
-          role="presentation"
-          aria-hidden="true"
-          className="fixed inset-0 z-[9999] overflow-hidden bg-background"
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 1 }}
-          exit={
-            reducedMotion
-              ? { opacity: 0, transition: { duration: 0.25 } }
-              : {
-                  opacity: 0,
-                  filter: "blur(8px)",
-                  transition: { duration: 0.8, ease: [0.22, 1, 0.36, 1] },
-                }
-          }
-        >
-          {/* Full-bleed line-art campus (its warm-white field matches the app
-              background, so the splash blends seamlessly); slow settle-in.
-              Inverted in dark mode so it reads light-on-dark. */}
-          <motion.div
-            className="absolute inset-0"
-            initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: 1.4,
-              delay: reducedMotion ? 0 : 0.15,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-          >
-            <Image
-              src="/workflows/skyline-bg.webp"
-              alt=""
-              fill
-              preload
-              sizes="100vw"
-              className="object-cover object-bottom dark:invert dark:hue-rotate-180"
-            />
-          </motion.div>
+    <div
+      role="presentation"
+      aria-hidden="true"
+      data-leaving={phase === "leaving" || undefined}
+      className="hero-splash fixed inset-0 z-[9999] overflow-hidden bg-background"
+    >
+      {/* Full-bleed line-art campus (its warm-white field matches the app
+          background, so the splash blends seamlessly); slow settle-in.
+          Inverted in dark mode so it reads light-on-dark. Lazy, so it is not
+          downloaded while the intro is hidden. */}
+      <div className="splash-in absolute inset-0 [--in-delay:0.15s] [--in-duration:1.4s] [--in-y:16px]">
+        <Image
+          src="/workflows/skyline-bg.webp"
+          alt=""
+          fill
+          sizes="100vw"
+          className="object-cover object-bottom dark:invert dark:hue-rotate-180"
+        />
+      </div>
 
-          {/* Wordmark uses the homepage title's typography. */}
-          <div className="absolute inset-x-0 top-[28%] flex flex-col items-center px-6 text-center">
-            <motion.h1
-              className="text-5xl sm:text-7xl font-light tracking-tight text-foreground"
-              initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.9,
-                delay: reducedMotion ? 0 : 0.2,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-            >
-              Bio
-            </motion.h1>
-            <motion.p
-              className="mt-4 text-sm sm:text-base font-light text-muted-foreground"
-              initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.9,
-                delay: reducedMotion ? 0 : 0.4,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-            >
-              Real-time biomedical research with deep, cited analysis
-            </motion.p>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      {/* Wordmark uses the homepage title's typography. */}
+      <div className="absolute inset-x-0 top-[28%] flex flex-col items-center px-6 text-center">
+        <div className="splash-in text-5xl sm:text-7xl font-light tracking-tight text-foreground [--in-delay:0.2s] [--in-duration:0.9s] [--in-y:10px]">
+          Bio
+        </div>
+        <p className="splash-in mt-4 text-sm sm:text-base font-light text-muted-foreground [--in-delay:0.4s] [--in-duration:0.9s] [--in-y:10px]">
+          Real-time biomedical research with deep, cited analysis
+        </p>
+      </div>
+    </div>
   );
 }

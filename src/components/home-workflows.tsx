@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { motion } from "framer-motion";
 import {
   ArrowRight,
   FlaskConical,
@@ -45,12 +44,7 @@ export function HomeWorkflows() {
   if (examples.length === 0) return null;
 
   return (
-    <motion.div
-      className="mt-5 text-left"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.9, duration: 0.5 }}
-    >
+    <div className="page-enter [--in-delay:0.9s] [--in-y:20px] mt-5 text-left">
       {/* Header + lens pills on one row */}
       <div className="flex items-center justify-between gap-3 mb-2.5">
         <h3 className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider whitespace-nowrap">
@@ -138,6 +132,6 @@ export function HomeWorkflows() {
           router.push(`/reports?workflow=${slug}`);
         }}
       />
-    </motion.div>
+    </div>
   );
 }

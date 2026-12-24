@@ -30,7 +30,7 @@ import { apiCreateReport } from "@/lib/report-client";
 import { getExampleSummary } from "@/lib/example-reports/summaries";
 import { ExampleReportDrawer } from "./example-report-drawer";
 import { ErrorNote } from "./error-note";
-import { AuthModal } from "@/components/auth/auth-modal";
+import { AuthModal } from "@/components/lazy-dialogs";
 
 /** True when an error message looks like a lapsed/absent session rather than a
  * genuine failure - keep matching generic so we never leak internals. */

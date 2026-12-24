@@ -1,29 +1,50 @@
 "use client";
 
 import { ResearchChat } from "@/components/research/research-chat";
-import { useState, useEffect, useCallback, Suspense } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useSyncExternalStore,
+  Suspense,
+} from "react";
+import { AnimatePresence } from "framer-motion";
+import * as m from "framer-motion/m";
 import BottomBar from "@/components/bottom-bar";
 import Image from "next/image";
 import { track } from "@vercel/analytics";
 import { CheckCircle, AlertCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AuthModal } from "@/components/auth/auth-modal";
+import { AuthModal } from "@/components/lazy-dialogs";
 import { useAuthStore } from "@/lib/stores/use-auth-store";
 import { Sidebar } from "@/components/sidebar";
 import { EnterpriseBanner } from "@/components/enterprise/enterprise-banner";
+import { OPENING_REPORT_CLASS } from "@/lib/first-paint";
 
-function HomeContent() {
+const NO_PARAMS = new URLSearchParams();
+
+/** `params` is null until the browser has read the URL (see StaticHome). */
+function HomeContent({ params }: { params: URLSearchParams | null }) {
   const { loading } = useAuthStore();
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = params ?? NO_PARAMS;
   const [isHoveringTitle, setIsHoveringTitle] = useState(false);
   const [autoTiltTriggered, setAutoTiltTriggered] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
   // An active DeepResearch run (?research=<id>) takes over the main area; hide
   // the hero while it's showing.
-  const researchActive = !!searchParams.get("research");
+  const researchId = searchParams.get("research");
+  const researchActive = !!researchId;
+
+  // The class hides the hero while a report link opens; drop it once the hero
+  // is wanted again.
+  useLayoutEffect(() => {
+    if (params && !researchActive) {
+      document.documentElement.classList.remove(OPENING_REPORT_CLASS);
+    }
+  }, [params, researchActive]);
 
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [notification, setNotification] = useState<{
@@ -124,14 +145,6 @@ function HomeContent() {
     window.history.replaceState(null, "", url.toString());
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground"></div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-background flex overflow-x-hidden">
       {/* Subtle research-campus backdrop, anchored to the bottom of the viewport. */}
@@ -157,7 +170,7 @@ function HomeContent() {
       {/* Notification Toast */}
       <AnimatePresence>
         {notification && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: -50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -50 }}
@@ -177,16 +190,18 @@ function HomeContent() {
               )}
               {notification.message}
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
-      {/* Sidebar */}
-      <Sidebar
-        onSessionSelect={(id: string) => router.push(`/?research=${id}`)}
-        onNewChat={handleNewChat}
-        hasMessages={false}
-      />
+      {/* Sidebar - slides in once we know whether someone is signed in */}
+      {!loading && (
+        <Sidebar
+          onSessionSelect={(id: string) => router.push(`/?research=${id}`)}
+          onNewChat={handleNewChat}
+          hasMessages={false}
+        />
+      )}
 
       {/* Main Content Area */}
       <div
@@ -197,56 +212,55 @@ function HomeContent() {
         {/* Header - Animate out when a research run is active */}
         <AnimatePresence mode="wait">
           {!researchActive && (
-            <motion.div
-              className="text-center pt-8 md:pt-2 pb-3 md:pb-5 px-4 md:px-0"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+            <m.div
+              className="home-idle page-enter [--in-duration:0.6s] [--in-y:20px] text-center pt-8 md:pt-2 pb-3 md:pb-5 px-4 md:px-0"
               exit={{ opacity: 0, y: -20, transition: { duration: 0.3 } }}
-              transition={{ duration: 0.6, ease: "easeOut" }}
             >
-              <motion.div
-                className="relative mb-8 inline-block"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1, duration: 0.6, ease: "easeOut" }}
-                onHoverStart={() => {
-                  if (!isMobile) {
+              <div
+                className="page-enter [--in-delay:0.1s] [--in-duration:0.6s] [--in-y:20px] relative mb-8 inline-block"
+                onPointerEnter={(e) => {
+                  if (!isMobile && e.pointerType !== "touch") {
                     track("Title Hover", { trigger: "user_hover" });
                     setIsHoveringTitle(true);
                   }
                 }}
-                onHoverEnd={() => {
-                  if (!isMobile) setIsHoveringTitle(false);
+                onPointerLeave={(e) => {
+                  if (!isMobile && e.pointerType !== "touch") {
+                    setIsHoveringTitle(false);
+                  }
                 }}
                 onClick={handleTitleClick}
               >
-                <motion.h1
-                  className={`text-3xl sm:text-5xl font-light text-foreground tracking-tight relative z-10 ${
+                <h1
+                  className={`transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] text-3xl sm:text-5xl font-light text-foreground tracking-tight relative z-10 ${
                     isMobile ? "cursor-pointer" : "cursor-default"
                   }`}
-                  style={{ transformOrigin: "15% 100%" }}
-                  animate={{ rotateZ: isHoveringTitle ? -8 : 0 }}
-                  transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+                  style={{
+                    transformOrigin: "15% 100%",
+                    transform: isHoveringTitle ? "rotateZ(-8deg)" : "none",
+                  }}
                 >
                   Bio
-                </motion.h1>
+                </h1>
 
                 {/* "By Valyu" that slides out from under */}
-                <motion.div
+                <div
                   className="absolute -bottom-5 left-0 right-0 flex items-center justify-center gap-1"
-                  initial={{ opacity: 0 }}
-                  animate={{
-                    opacity: isHoveringTitle ? 1 : 0,
-                    y: isHoveringTitle ? 0 : -10,
-                  }}
-                  transition={{
-                    opacity: { delay: isHoveringTitle ? 0.15 : 0, duration: 0.2 },
-                    y: {
-                      delay: isHoveringTitle ? 0.1 : 0,
-                      duration: 0.3,
-                      ease: [0.23, 1, 0.32, 1],
-                    },
-                  }}
+                  style={
+                    isHoveringTitle
+                      ? {
+                          opacity: 1,
+                          transform: "none",
+                          transition:
+                            "opacity 0.2s 0.15s, transform 0.3s cubic-bezier(0.23, 1, 0.32, 1) 0.1s",
+                        }
+                      : {
+                          opacity: 0,
+                          transform: "translateY(-10px)",
+                          transition:
+                            "opacity 0.2s, transform 0.3s cubic-bezier(0.23, 1, 0.32, 1)",
+                        }
+                  }
                 >
                   <span className="text-sm text-muted-foreground font-light">By</span>
                   <Image
@@ -256,49 +270,33 @@ function HomeContent() {
                     height={60}
                     className="h-4 opacity-80 dark:invert"
                   />
-                </motion.div>
+                </div>
 
                 {/* Mobile tap hint */}
                 {isMobile && !isHoveringTitle && (
-                  <motion.div
-                    className="absolute -bottom-8 left-0 right-0 flex items-center justify-center"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ delay: 3, duration: 0.5 }}
-                  >
+                  <div className="page-enter [--in-delay:3s] absolute -bottom-8 left-0 right-0 flex items-center justify-center">
                     <span className="text-xs text-muted-foreground">Tap to reveal</span>
-                  </motion.div>
+                  </div>
                 )}
 
                 {/* Hover area extender */}
                 <div className="absolute inset-0 -bottom-10" />
-              </motion.div>
-              <motion.p
-                className="text-muted-foreground text-xs sm:text-sm max-w-xs sm:max-w-md mx-auto px-4 sm:px-0"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.6, ease: "easeOut" }}
-              >
+              </div>
+              <p className="page-enter [--in-delay:0.2s] [--in-duration:0.6s] [--in-y:20px] text-muted-foreground text-xs sm:text-sm max-w-xs sm:max-w-md mx-auto px-4 sm:px-0">
                 Real-time biomedical research with deep, cited analysis
-              </motion.p>
-            </motion.div>
+              </p>
+            </m.div>
           )}
         </AnimatePresence>
 
         {/* DeepResearch runner */}
-        <motion.div
-          className={`px-0 md:px-4 overflow-x-hidden ${
+        <div
+          className={`page-enter [--in-delay:0.3s] px-0 md:px-4 overflow-x-hidden ${
             !researchActive ? "pb-4 md:pb-6" : "flex-1 pb-16"
           }`}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.3, duration: 0.5 }}
         >
-          <Suspense fallback={<div className="text-center py-8">Loading...</div>}>
-            <ResearchChat />
-          </Suspense>
-        </motion.div>
+          <ResearchChat researchId={researchId} />
+        </div>
 
         <BottomBar />
       </div>
@@ -309,16 +307,52 @@ function HomeContent() {
   );
 }
 
-export default function Home() {
+function UrlParams({ onChange }: { onChange: (params: URLSearchParams) => void }) {
+  const params = useSearchParams();
+  useLayoutEffect(
+    () => onChange(new URLSearchParams(params.toString())),
+    [params, onChange],
+  );
+  return null;
+}
+
+/**
+ * First load. Only the empty UrlParams waits for the browser's URL, so the page
+ * itself is in the static HTML.
+ */
+function StaticHome() {
+  const [params, setParams] = useState<URLSearchParams | null>(null);
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center min-h-screen bg-background">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground"></div>
-        </div>
-      }
-    >
-      <HomeContent />
+    <>
+      <Suspense fallback={null}>
+        <UrlParams onChange={setParams} />
+      </Suspense>
+      <HomeContent params={params} />
+    </>
+  );
+}
+
+/** Client-side navigation. The URL is known, so the first render uses it. */
+function NavigatedHome() {
+  return <HomeContent params={useSearchParams()} />;
+}
+
+const subscribeToNothing = () => () => {};
+
+export default function Home() {
+  const isServerHtml = useSyncExternalStore(
+    subscribeToNothing,
+    () => false,
+    () => true,
+  );
+  // Fixed per mount, so finishing hydration does not remount the page.
+  const [startedStatic] = useState(isServerHtml);
+
+  return startedStatic ? (
+    <StaticHome />
+  ) : (
+    <Suspense>
+      <NavigatedHome />
     </Suspense>
   );
 }
