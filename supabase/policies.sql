@@ -1,5 +1,33 @@
 -- Row Level Security Policies
--- Run this in Supabase SQL Editor after creating tables
+-- Run this in Supabase SQL Editor after creating tables.
+-- Safe to run again: it replaces every policy on the tables below.
+--
+-- Signed-in users can read and change only their own rows. Signed-out visitors
+-- have no table access. Server code that needs more uses the service role key,
+-- which bypasses these policies and must never reach the browser.
+
+-- Remove existing policies on these tables
+DO $$
+DECLARE
+  p record;
+BEGIN
+  FOR p IN
+    SELECT tablename, policyname FROM pg_policies
+    WHERE schemaname = 'public'
+    AND tablename IN (
+      'users',
+      'chat_sessions',
+      'chat_messages',
+      'charts',
+      'csvs',
+      'collections',
+      'collection_items',
+      'user_rate_limits'
+    )
+  LOOP
+    EXECUTE format('DROP POLICY %I ON public.%I', p.policyname, p.tablename);
+  END LOOP;
+END $$;
 
 -- Enable RLS on all tables
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
@@ -7,128 +35,200 @@ ALTER TABLE public.chat_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.charts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.csvs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.user_rate_limits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.collections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.collection_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_rate_limits ENABLE ROW LEVEL SECURITY;
 
--- Users table policies
-CREATE POLICY "Users can view their own data" ON public.users
-  FOR SELECT USING (auth.uid() = id);
+-- Signed-out visitors have no table access
+REVOKE ALL ON public.users FROM anon;
+REVOKE ALL ON public.chat_sessions FROM anon;
+REVOKE ALL ON public.chat_messages FROM anon;
+REVOKE ALL ON public.charts FROM anon;
+REVOKE ALL ON public.csvs FROM anon;
+REVOKE ALL ON public.collections FROM anon;
+REVOKE ALL ON public.collection_items FROM anon;
+REVOKE ALL ON public.user_rate_limits FROM anon;
 
-CREATE POLICY "Users can update their own data" ON public.users
-  FOR UPDATE USING (auth.uid() = id);
+-- Users
+CREATE POLICY "users_select_own" ON public.users
+  FOR SELECT TO authenticated
+  USING ((select auth.uid()) = id);
 
-CREATE POLICY "Enable insert for authenticated users" ON public.users
-  FOR INSERT WITH CHECK (true);
+CREATE POLICY "users_insert_own" ON public.users
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = id);
 
-CREATE POLICY "Enable read access for authenticated users" ON public.users
-  FOR SELECT USING (true);
+CREATE POLICY "users_update_own" ON public.users
+  FOR UPDATE TO authenticated
+  USING ((select auth.uid()) = id)
+  WITH CHECK ((select auth.uid()) = id);
 
-CREATE POLICY "Enable update for authenticated users" ON public.users
-  FOR UPDATE USING (true);
+CREATE POLICY "users_delete_own" ON public.users
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = id);
 
--- Chat sessions policies
-CREATE POLICY "Users can manage own sessions" ON public.chat_sessions
-  FOR ALL USING (auth.uid() = user_id);
+-- Chat sessions
+CREATE POLICY "chat_sessions_select_own" ON public.chat_sessions
+  FOR SELECT TO authenticated
+  USING ((select auth.uid()) = user_id);
 
--- Chat messages policies
-CREATE POLICY "Users can manage own messages" ON public.chat_messages
-  FOR ALL USING (
-    EXISTS (
+CREATE POLICY "chat_sessions_insert_own" ON public.chat_sessions
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "chat_sessions_update_own" ON public.chat_sessions
+  FOR UPDATE TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "chat_sessions_delete_own" ON public.chat_sessions
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+-- Chat messages
+CREATE POLICY "chat_messages_select_own" ON public.chat_messages
+  FOR SELECT TO authenticated
+  USING (EXISTS (
       SELECT 1 FROM public.chat_sessions
       WHERE chat_sessions.id = chat_messages.session_id
-      AND chat_sessions.user_id = auth.uid()
-    )
-  );
+      AND chat_sessions.user_id = (select auth.uid())
+    ));
 
--- Charts policies (supports anonymous users)
-CREATE POLICY "Users can view own charts" ON public.charts
-  FOR SELECT USING (auth.uid() = user_id OR anonymous_id IS NOT NULL);
+CREATE POLICY "chat_messages_insert_own" ON public.chat_messages
+  FOR INSERT TO authenticated
+  WITH CHECK (EXISTS (
+      SELECT 1 FROM public.chat_sessions
+      WHERE chat_sessions.id = chat_messages.session_id
+      AND chat_sessions.user_id = (select auth.uid())
+    ));
 
-CREATE POLICY "Users can insert own charts" ON public.charts
-  FOR INSERT WITH CHECK (auth.uid() = user_id OR anonymous_id IS NOT NULL);
+CREATE POLICY "chat_messages_update_own" ON public.chat_messages
+  FOR UPDATE TO authenticated
+  USING (EXISTS (
+      SELECT 1 FROM public.chat_sessions
+      WHERE chat_sessions.id = chat_messages.session_id
+      AND chat_sessions.user_id = (select auth.uid())
+    ))
+  WITH CHECK (EXISTS (
+      SELECT 1 FROM public.chat_sessions
+      WHERE chat_sessions.id = chat_messages.session_id
+      AND chat_sessions.user_id = (select auth.uid())
+    ));
 
-CREATE POLICY "Users can update own charts" ON public.charts
-  FOR UPDATE USING (auth.uid() = user_id OR anonymous_id IS NOT NULL);
+CREATE POLICY "chat_messages_delete_own" ON public.chat_messages
+  FOR DELETE TO authenticated
+  USING (EXISTS (
+      SELECT 1 FROM public.chat_sessions
+      WHERE chat_sessions.id = chat_messages.session_id
+      AND chat_sessions.user_id = (select auth.uid())
+    ));
 
-CREATE POLICY "Users can delete own charts" ON public.charts
-  FOR DELETE USING (auth.uid() = user_id OR anonymous_id IS NOT NULL);
+-- Charts
+CREATE POLICY "charts_select_own" ON public.charts
+  FOR SELECT TO authenticated
+  USING ((select auth.uid()) = user_id);
 
-CREATE POLICY "Anonymous users can view charts" ON public.charts
-  FOR SELECT USING (anonymous_id IS NOT NULL);
+CREATE POLICY "charts_insert_own" ON public.charts
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
 
-CREATE POLICY "Anonymous users can insert charts" ON public.charts
-  FOR INSERT WITH CHECK (anonymous_id IS NOT NULL);
+CREATE POLICY "charts_update_own" ON public.charts
+  FOR UPDATE TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
 
-CREATE POLICY "Anonymous users can update charts" ON public.charts
-  FOR UPDATE USING (anonymous_id IS NOT NULL);
+CREATE POLICY "charts_delete_own" ON public.charts
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);
 
-CREATE POLICY "Anonymous users can delete charts" ON public.charts
-  FOR DELETE USING (anonymous_id IS NOT NULL);
+-- Csvs
+CREATE POLICY "csvs_select_own" ON public.csvs
+  FOR SELECT TO authenticated
+  USING ((select auth.uid()) = user_id);
 
--- CSVs policies (supports anonymous users)
-CREATE POLICY "Users can view own csvs" ON public.csvs
-  FOR SELECT USING (auth.uid() = user_id OR anonymous_id IS NOT NULL);
+CREATE POLICY "csvs_insert_own" ON public.csvs
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
 
-CREATE POLICY "Users can insert own csvs" ON public.csvs
-  FOR INSERT WITH CHECK (auth.uid() = user_id OR anonymous_id IS NOT NULL);
+CREATE POLICY "csvs_update_own" ON public.csvs
+  FOR UPDATE TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
 
-CREATE POLICY "Users can update own csvs" ON public.csvs
-  FOR UPDATE USING (auth.uid() = user_id OR anonymous_id IS NOT NULL);
+CREATE POLICY "csvs_delete_own" ON public.csvs
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);
 
-CREATE POLICY "Users can delete own csvs" ON public.csvs
-  FOR DELETE USING (auth.uid() = user_id OR anonymous_id IS NOT NULL);
-
-CREATE POLICY "Anonymous users can view csvs" ON public.csvs
-  FOR SELECT USING (anonymous_id IS NOT NULL);
-
-CREATE POLICY "Anonymous users can insert csvs" ON public.csvs
-  FOR INSERT WITH CHECK (anonymous_id IS NOT NULL);
-
-CREATE POLICY "Anonymous users can update csvs" ON public.csvs
-  FOR UPDATE USING (anonymous_id IS NOT NULL);
-
-CREATE POLICY "Anonymous users can delete csvs" ON public.csvs
-  FOR DELETE USING (anonymous_id IS NOT NULL);
-
--- Rate limits policies
-CREATE POLICY "Users can view their own rate limits" ON public.user_rate_limits
-  FOR SELECT USING (auth.uid() = user_id);
-
-CREATE POLICY "Users can update their own rate limits" ON public.user_rate_limits
-  FOR UPDATE USING (auth.uid() = user_id);
-
-CREATE POLICY "Enable read access for authenticated users" ON public.user_rate_limits
-  FOR SELECT USING (true);
-
-CREATE POLICY "Enable update for authenticated users" ON public.user_rate_limits
-  FOR UPDATE USING (true);
-
-CREATE POLICY "Enable rate limit creation via trigger" ON public.user_rate_limits
-  FOR INSERT WITH CHECK (true);
-
--- Collections policies
+-- Collections
 CREATE POLICY "collections_select_own" ON public.collections
-  FOR SELECT USING (auth.uid() = user_id);
+  FOR SELECT TO authenticated
+  USING ((select auth.uid()) = user_id);
 
-CREATE POLICY "collections_modify_own" ON public.collections
-  FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "collections_insert_own" ON public.collections
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
 
--- Collection items policies
-CREATE POLICY "items_select_if_owns_parent" ON public.collection_items
-  FOR SELECT USING (
-    EXISTS (
+CREATE POLICY "collections_update_own" ON public.collections
+  FOR UPDATE TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "collections_delete_own" ON public.collections
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+-- Collection items
+CREATE POLICY "collection_items_select_own" ON public.collection_items
+  FOR SELECT TO authenticated
+  USING (EXISTS (
       SELECT 1 FROM public.collections
       WHERE collections.id = collection_items.collection_id
-      AND collections.user_id = auth.uid()
-    )
-  );
+      AND collections.user_id = (select auth.uid())
+    ));
 
-CREATE POLICY "items_modify_if_owns_parent" ON public.collection_items
-  FOR ALL USING (
-    EXISTS (
+CREATE POLICY "collection_items_insert_own" ON public.collection_items
+  FOR INSERT TO authenticated
+  WITH CHECK (EXISTS (
       SELECT 1 FROM public.collections
       WHERE collections.id = collection_items.collection_id
-      AND collections.user_id = auth.uid()
-    )
-  );
+      AND collections.user_id = (select auth.uid())
+    ));
+
+CREATE POLICY "collection_items_update_own" ON public.collection_items
+  FOR UPDATE TO authenticated
+  USING (EXISTS (
+      SELECT 1 FROM public.collections
+      WHERE collections.id = collection_items.collection_id
+      AND collections.user_id = (select auth.uid())
+    ))
+  WITH CHECK (EXISTS (
+      SELECT 1 FROM public.collections
+      WHERE collections.id = collection_items.collection_id
+      AND collections.user_id = (select auth.uid())
+    ));
+
+CREATE POLICY "collection_items_delete_own" ON public.collection_items
+  FOR DELETE TO authenticated
+  USING (EXISTS (
+      SELECT 1 FROM public.collections
+      WHERE collections.id = collection_items.collection_id
+      AND collections.user_id = (select auth.uid())
+    ));
+
+-- User rate limits
+CREATE POLICY "user_rate_limits_select_own" ON public.user_rate_limits
+  FOR SELECT TO authenticated
+  USING ((select auth.uid()) = user_id);
+
+CREATE POLICY "user_rate_limits_insert_own" ON public.user_rate_limits
+  FOR INSERT TO authenticated
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "user_rate_limits_update_own" ON public.user_rate_limits
+  FOR UPDATE TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "user_rate_limits_delete_own" ON public.user_rate_limits
+  FOR DELETE TO authenticated
+  USING ((select auth.uid()) = user_id);
