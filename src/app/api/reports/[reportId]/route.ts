@@ -14,7 +14,6 @@ function tokenFromRequest(request: Request, body?: any): string | undefined {
       ? body.valyuAccessToken
       : undefined) ||
     request.headers.get("x-valyu-access-token") ||
-    new URL(request.url).searchParams.get("valyuAccessToken") ||
     undefined
   );
 }
