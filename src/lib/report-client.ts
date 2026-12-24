@@ -12,7 +12,7 @@ export async function buildAuth(): Promise<AuthBundle> {
   let valyuAccessToken: string | undefined;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const {
       data: { session },
     } = await supabase.auth.getSession();

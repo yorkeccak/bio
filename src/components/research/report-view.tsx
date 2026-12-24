@@ -12,7 +12,7 @@ import {
 import { CitationTextRenderer } from "@/components/citation-text-renderer";
 import { ActivityFeed } from "./activity-feed";
 import { ErrorNote } from "./error-note";
-import { AuthModal } from "@/components/auth/auth-modal";
+import { AuthModal } from "@/components/lazy-dialogs";
 import { apiSyncReport, apiDownloadReportPdf } from "@/lib/report-client";
 import { isTerminal } from "@/lib/reports";
 import {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import {
   ArrowRight,
   BarChart3,
@@ -18,13 +17,7 @@ import { apiCreateResearch, apiSuggestDeliverables } from "@/lib/report-client";
 import type { DeliverableItem, DeliverableType } from "@/lib/report-client";
 import { requestNotifyPermission } from "./report-notify";
 import { ErrorNote } from "./error-note";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { DeliverableFormatSelect } from "@/components/research/lazy-format-select";
 
 type ToolKey = "charts" | "codeExecution" | "deliverables";
 
@@ -395,39 +388,11 @@ export function ResearchLauncher({
           <div className="space-y-2">
             {tools.deliverables.map((d, i) => (
               <div key={i} className="flex items-center gap-2">
-                <Select
+                <DeliverableFormatSelect
                   value={d.type}
-                  onValueChange={(v) =>
-                    updateDeliverable(i, { type: v as DeliverableType })
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    aria-label="Deliverable format"
-                    className="w-[170px] shrink-0 bg-background text-[11px] font-medium"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DELIVERABLE_FORMATS.map((f) => (
-                      <SelectItem
-                        key={f.type}
-                        value={f.type}
-                        className="text-[11px]"
-                      >
-                        <Image
-                          src={f.icon}
-                          alt=""
-                          width={16}
-                          height={16}
-                          unoptimized
-                          className="h-4 w-4 object-contain"
-                        />
-                        {f.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(type) => updateDeliverable(i, { type })}
+                  formats={DELIVERABLE_FORMATS}
+                />
                 <div className="relative min-w-0 flex-1">
                   <input
                     value={d.description}

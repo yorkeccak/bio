@@ -3,8 +3,6 @@
  * and local mock (self-hosted mode) based on NEXT_PUBLIC_APP_MODE
  */
 
-import { createClient as createSupabaseClient } from './client';
-
 // Dev user constants (copied here to avoid importing server-side code)
 const DEV_USER_ID = "dev-user-00000000-0000-0000-0000-000000000000";
 const DEV_USER_EMAIL = "dev@localhost";
@@ -151,7 +149,8 @@ const createDevAuth = () => ({
   signInWithOAuth: async () => ({ data: { url: null }, error: null }),
 });
 
-export function createClient() {
+/** The Supabase SDK is loaded on first use, so it stays out of the initial bundle. */
+export async function createClient() {
   if (isSelfHosted()) {
     // Return mock Supabase client for self-hosted mode
     return {
@@ -166,5 +165,20 @@ export function createClient() {
     } as any;
   }
 
+  const { createClient: createSupabaseClient } = await import('./client');
   return createSupabaseClient();
+}
+
+/**
+ * False when the browser holds no Supabase session, so there is nothing to wait
+ * for: no auth cookie, and no auth response in the URL that would create one.
+ */
+export function mayHaveSession() {
+  if (isSelfHosted()) return true;
+  return (
+    /(?:^|;\s*)sb-[^=]+-auth-token/.test(document.cookie) ||
+    /[?&]code=/.test(window.location.search) ||
+    /(?:access_token|error)=/.test(window.location.hash) ||
+    window.location.pathname.startsWith('/auth/')
+  );
 }

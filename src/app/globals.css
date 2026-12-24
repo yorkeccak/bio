@@ -292,3 +292,77 @@
   from { transform: translateX(0); }
   to { transform: translateX(-33.3333%); }
 }
+
+/* Entrance animations that start with the first paint instead of after
+   hydration. `backwards` holds the start state during the delay only, so
+   nothing stays applied afterwards. */
+@property --in-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --in-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --in-delay {
+  syntax: "*";
+  inherits: false;
+}
+@property --in-duration {
+  syntax: "*";
+  inherits: false;
+}
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translate(var(--in-x, 0), var(--in-y, 0));
+  }
+}
+.page-enter,
+.splash-in {
+  animation: page-enter var(--in-duration, 0.5s) cubic-bezier(0, 0, 0.58, 1)
+    var(--in-delay, 0s) backwards;
+}
+.splash-in {
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* First-visit intro. The class on <html> is set by lib/first-paint. */
+@keyframes splash-timeout {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.hero-splash {
+  display: none;
+  /* If scripts never run, uncover the page anyway. */
+  animation: splash-timeout 0.8s 12s forwards;
+  transition:
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.show-splash .hero-splash {
+  display: block;
+}
+.hero-splash[data-leaving] {
+  opacity: 0;
+  filter: blur(8px);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-in {
+    animation: none;
+  }
+  .hero-splash {
+    transition: opacity 0.25s;
+  }
+  .hero-splash[data-leaving] {
+    filter: none;
+  }
+}
+
+/* A link straight to a report never shows the home hero and input. */
+html.opening-report .home-idle {
+  display: none;
+}

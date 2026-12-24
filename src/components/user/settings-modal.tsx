@@ -40,7 +40,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     setMessage(null);
 
     try {
-      const supabase = createClient();
+      const supabase = await createClient();
       const { data, error } = await supabase.auth.updateUser({
         email: newEmail.trim()
       });
