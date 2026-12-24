@@ -1,9 +1,10 @@
 "use client";
 
-import { User, Session, AuthChangeEvent } from "@supabase/supabase-js";
+import type { User, Session, AuthChangeEvent } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { createClient } from "@/utils/supabase/client-wrapper";
+import { createClient, mayHaveSession } from "@/utils/supabase/client-wrapper";
+import { whenIdle } from "@/lib/when-idle";
 import { track } from "@vercel/analytics";
 import {
   buildAuthorizationUrl,
@@ -176,7 +177,7 @@ export const useAuthStore = create<AuthStore>()(
             sessionData.token_hash || sessionData.magic_link_token;
 
           if (tokenHash) {
-            const supabase = createClient();
+            const supabase = await createClient();
 
             const { data, error: verifyError } = await supabase.auth.verifyOtp({
               token_hash: tokenHash,
@@ -195,7 +196,7 @@ export const useAuthStore = create<AuthStore>()(
             }
           } else if (sessionData.magic_link_url) {
             // Fallback: extract token from URL
-            const supabase = createClient();
+            const supabase = await createClient();
             const url = new URL(sessionData.magic_link_url);
             const token = url.searchParams.get("token");
 
@@ -319,9 +320,9 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       signOut: async () => {
-        const supabase = createClient();
-
         try {
+          const supabase = await createClient();
+
           // Sign out from local Supabase
           const result = await supabase.auth.signOut();
 
@@ -355,8 +356,6 @@ export const useAuthStore = create<AuthStore>()(
         // Mark as initializing to prevent multiple calls
         set({ initialized: true });
 
-        const supabase = createClient();
-
         // Load Valyu tokens from localStorage
         const initialTokens = loadInitialValyuTokens();
         if (initialTokens.accessToken) {
@@ -372,92 +371,112 @@ export const useAuthStore = create<AuthStore>()(
           set({ loading: false });
         }, 3000);
 
-        // Get initial session
-        supabase.auth
-          .getSession()
-          .then(
-            ({ data: { session } }: { data: { session: Session | null } }) => {
+        const connect = async () => {
+          const supabase = await createClient();
+
+          // Get initial session
+          supabase.auth
+            .getSession()
+            .then(
+              ({ data: { session } }: { data: { session: Session | null } }) => {
+                clearTimeout(timeoutId);
+                set({
+                  user: session?.user ?? null,
+                  loading: false,
+                });
+              },
+            )
+            .catch((error: unknown) => {
               clearTimeout(timeoutId);
+              set({
+                user: null,
+                loading: false,
+              });
+            });
+
+          // Listen for auth changes
+          const {
+            data: { subscription },
+          } = supabase.auth.onAuthStateChange(
+            async (event: AuthChangeEvent, session: Session | null) => {
               set({
                 user: session?.user ?? null,
                 loading: false,
               });
-            },
-          )
-          .catch((error: unknown) => {
-            clearTimeout(timeoutId);
-            set({
-              user: null,
-              loading: false,
-            });
-          });
 
-        // Listen for auth changes
-        const {
-          data: { subscription },
-        } = supabase.auth.onAuthStateChange(
-          async (event: AuthChangeEvent, session: Session | null) => {
-            set({
-              user: session?.user ?? null,
-              loading: false,
-            });
-
-            // Handle sign out event
-            if (event === "SIGNED_OUT") {
-              // Clear Valyu tokens
-              clearValyuTokens();
-              set({
-                valyuAccessToken: null,
-                valyuRefreshToken: null,
-                valyuTokenExpiresAt: null,
-                hasApiKey: false,
-                creditsAvailable: false,
-              });
-
-              // Clear rate limit cache so anonymous rate limiting can take over
-              if (typeof window !== "undefined") {
-                setTimeout(() => {
-                  const event = new CustomEvent("auth:signout");
-                  window.dispatchEvent(event);
-                }, 100);
-              }
-            }
-
-            // Track sign in
-            if (event === "SIGNED_IN" && session?.user) {
-              track("Sign In Success", {
-                method: session.user.app_metadata.provider || "valyu",
-              });
-
-              try {
-                // Call API endpoint to transfer usage server-side
-                const response = await fetch("/api/rate-limit?transfer=true", {
-                  method: "POST",
-                  headers: {
-                    Authorization: `Bearer ${session.access_token}`,
-                    "Content-Type": "application/json",
-                  },
+              // Handle sign out event
+              if (event === "SIGNED_OUT") {
+                // Clear Valyu tokens
+                clearValyuTokens();
+                set({
+                  valyuAccessToken: null,
+                  valyuRefreshToken: null,
+                  valyuTokenExpiresAt: null,
+                  hasApiKey: false,
+                  creditsAvailable: false,
                 });
 
-                if (response.ok) {
-                  // Clear anonymous cookies after successful transfer
-                  if (typeof window !== "undefined") {
-                    document.cookie =
-                      "rl_data=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
-                  }
+                // Clear rate limit cache so anonymous rate limiting can take over
+                if (typeof window !== "undefined") {
+                  setTimeout(() => {
+                    const event = new CustomEvent("auth:signout");
+                    window.dispatchEvent(event);
+                  }, 100);
                 }
-              } catch (error) {
-                // Ignore transfer errors
               }
-            }
-          },
-        );
 
-        // Clean up subscription on unmount
-        if (typeof window !== "undefined") {
-          window.addEventListener("beforeunload", () => {
-            subscription?.unsubscribe();
+              // Track sign in
+              if (event === "SIGNED_IN" && session?.user) {
+                track("Sign In Success", {
+                  method: session.user.app_metadata.provider || "valyu",
+                });
+
+                try {
+                  // Call API endpoint to transfer usage server-side
+                  const response = await fetch("/api/rate-limit?transfer=true", {
+                    method: "POST",
+                    headers: {
+                      Authorization: `Bearer ${session.access_token}`,
+                      "Content-Type": "application/json",
+                    },
+                  });
+
+                  if (response.ok) {
+                    // Clear anonymous cookies after successful transfer
+                    if (typeof window !== "undefined") {
+                      document.cookie =
+                        "rl_data=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+                    }
+                  }
+                } catch (error) {
+                  // Ignore transfer errors
+                }
+              }
+            },
+          );
+
+          // Clean up subscription on unmount
+          if (typeof window !== "undefined") {
+            window.addEventListener("beforeunload", () => {
+              subscription?.unsubscribe();
+            });
+          }
+        };
+        const connectOrGiveUp = () =>
+          connect().catch((error: unknown) => {
+            console.error("[Auth] Failed to load the auth client:", error);
+            clearTimeout(timeoutId);
+            set({ loading: false });
           });
+
+        if (mayHaveSession()) {
+          void connectOrGiveUp();
+        } else {
+          // Signed out: show the page now and listen for sign-ins (for example
+          // from another tab) once it is idle.
+          clearTimeout(timeoutId);
+          set({ user: null, loading: false });
+          whenIdle(() => void connectOrGiveUp());
         }
       },
     }),

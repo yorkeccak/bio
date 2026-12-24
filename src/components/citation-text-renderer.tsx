@@ -257,7 +257,9 @@ const createMarkdownComponents = (citations: CitationMap) => ({
       }
     }
 
-    return <img src={src} alt={alt || ""} {...props} />;
+    return (
+      <img src={src} alt={alt || ""} loading="lazy" decoding="async" {...props} />
+    );
   },
 });
 

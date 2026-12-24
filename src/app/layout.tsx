@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { MissingKeysDialog } from "@/components/missing-keys-dialog";
 import { OllamaProvider } from "@/lib/ollama-context";
@@ -10,19 +9,12 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { SignOutRedirect } from "@/components/auth/signout-redirect";
 import { PostHogProvider } from "@/components/posthog-provider";
 import { logEnvironmentStatus } from "@/lib/env-validation";
-import { LocalModelStatus } from "@/components/local-model-status";
+import { LocalModelStatus } from "@/components/lazy-local-model-status";
 import { HeroSplash } from "@/components/hero-splash";
+import { MotionProvider } from "@/components/motion-provider";
+import { FIRST_PAINT_SCRIPT } from "@/lib/first-paint";
 import { MigrationBanner } from "@/components/migration-banner";
 import { ResearchNotifications } from "@/components/research/research-notifications";
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://bio.valyu.ai";
 
@@ -154,14 +146,13 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: FIRST_PAINT_SCRIPT }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased overflow-x-hidden`}
-      >
+      <body className="antialiased overflow-x-hidden">
         <ThemeProvider
           attribute="class"
           defaultTheme="light"
@@ -172,14 +163,16 @@ export default function RootLayout({
             <AuthInitializer>
               <PostHogProvider>
                 <OllamaProvider>
-                  <MissingKeysDialog />
-                  <LocalModelStatus />
-                  <MigrationBanner />
-                  <ResearchNotifications />
-                  <SignOutRedirect />
-                  <HeroSplash />
-                  {children}
-                  <Analytics />
+                  <MotionProvider>
+                    <MissingKeysDialog />
+                    <LocalModelStatus />
+                    <MigrationBanner />
+                    <ResearchNotifications />
+                    <SignOutRedirect />
+                    <HeroSplash />
+                    {children}
+                    <Analytics />
+                  </MotionProvider>
                 </OllamaProvider>
               </PostHogProvider>
             </AuthInitializer>
